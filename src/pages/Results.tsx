@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { Car, Motorcycle, Truck, Vehicle } from '../types/car';
 import { getAuth } from 'firebase/auth';
 import { sortVehicles, paginate, classifyVehicle, type SortOrder } from '../utils/vehicleList';
 import { cleanParams } from '../utils/searchQuery';
+import { SERVER_ERROR_MESSAGE } from '../hooks/useResultCount';
 
 type VehicleType = Car | Motorcycle | Truck | Vehicle;
 
@@ -13,32 +14,24 @@ export default function Results() {
   const [sortOrder, setSortOrder] = useState<SortOrder>('none');
   const [currentPage, setCurrentPage] = useState(1);
   const [searchType, setSearchType] = useState<string | null>(null);
+  // Napaka pri nalaganju (backend ni dosegljiv, napaka 500, nepričakovan odgovor) se loči od »ni rezultatov«.
+  const [loadError, setLoadError] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  // Rezultati AI iskanja pridejo s strani Home prek stanja navigacije.
+  const aiState = location.state as { aiResults?: unknown; vehicleType?: string } | null;
 
   const ITEMS_PER_PAGE = 20; 
 
   const fetchResults = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     const API_BASE_URL = import.meta.env.VITE_BACKEND_API_URL;
 
-    const rawAiResults = localStorage.getItem('aiResults');
-
-    if (rawAiResults) {
-      try {
-        const parsed = JSON.parse(rawAiResults);
-        const resultsArray = Array.isArray(parsed) ? parsed : [parsed];
-        console.log("✅ AI Results from localStorage:", resultsArray);
-        setResults(resultsArray);
-        setSearchType(null); // AI results can be any vehicle type
-
-        setTimeout(() => {
-          localStorage.removeItem('aiResults');
-          localStorage.removeItem('searchParams');
-        }, 1000);
-      } catch (err) {
-        console.error("❌ Failed to parse aiResults from localStorage", err);
-        setResults([]);
-      }
+    if (aiState?.aiResults) {
+      setResults(Array.isArray(aiState.aiResults) ? (aiState.aiResults as VehicleType[]) : []);
+      // Backend pove vrsto vozil; brez nje se vrsta ugiba po obliki oglasa.
+      setSearchType(aiState.vehicleType ?? null);
       setLoading(false);
       return;
     }
@@ -59,14 +52,16 @@ export default function Results() {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       // A non-array body (error object, HTML page) must not crash sorting/pagination.
-      setResults(Array.isArray(data) ? data : []);
+      if (!Array.isArray(data)) throw new Error('Unexpected response (not a list)');
+      setResults(data);
     } catch (err) {
       console.error('Error fetching filtered listings:', err);
       setResults([]);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [aiState]);
 
   useEffect(() => {
     fetchResults();
@@ -146,6 +141,8 @@ export default function Results() {
 
       {loading ? (
         <p className="text-center">Nalagam...</p>
+      ) : loadError ? (
+        <div className="alert alert-warning text-center" role="alert">{SERVER_ERROR_MESSAGE}</div>
       ) : paginatedResults.length === 0 ? (
         <p className="text-center text-muted">Ni rezultatov za podane kriterije.</p>
       ) : (

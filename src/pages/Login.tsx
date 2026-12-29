@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { auth, googleProvider } from "../util/firebaseAuth";
-import { signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
+import { signInWithEmailAndPassword, signInWithPopup, signOut } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
 
 const Login = () => {
@@ -11,10 +11,13 @@ const Login = () => {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false); 
   const API_BASE_URL = import.meta.env.VITE_BACKEND_API_URL;
   const navigate = useNavigate();
+  // Med prijavo Firebase uporabnika prijavi, še preden backend potrdi račun.
+  // Takrat ne smemo takoj preusmeriti, sicer se napaka backenda nikoli ne prikaže.
+  const submitting = useRef(false);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged((user) => {
-      if (user) {
+      if (user && !submitting.current) {
         navigate("/");
       }
     });
@@ -26,6 +29,7 @@ const Login = () => {
     e.preventDefault();
     setMessage("");
     setIsLoading(true);
+    submitting.current = true;
 
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
@@ -48,8 +52,11 @@ const Login = () => {
       setMessage("✅ Prijava uspešna!");
       navigate("/");
     } catch (error: any) {
+      // Backend računa ni potrdil: Firebase prijavo prekličemo, da uporabnik ne ostane »napol« prijavljen.
+      if (auth.currentUser) await signOut(auth).catch(() => undefined);
       setMessage(`❌ Napaka: ${error.message}`);
     } finally {
+      submitting.current = false;
       setIsLoading(false);
     }
   };
@@ -57,6 +64,7 @@ const Login = () => {
   const handleGoogleLogin = async () => {
     setMessage("");
     setIsGoogleLoading(true);
+    submitting.current = true;
 
     try {
       const result = await signInWithPopup(auth, googleProvider);
@@ -79,8 +87,10 @@ const Login = () => {
       setMessage("✅ Google prijava uspešna!");
       navigate("/");
     } catch (error: any) {
+      if (auth.currentUser) await signOut(auth).catch(() => undefined);
       setMessage(`❌ Napaka pri Google prijavi: ${error.message}`);
     } finally {
+      submitting.current = false;
       setIsGoogleLoading(false);
     }
   };

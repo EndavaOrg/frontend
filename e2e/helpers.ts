@@ -4,14 +4,14 @@ const inFlight = new WeakMap<Page, Set<unknown>>();
 
 // test sledi odprtim zahtevam na backend API. 
 export const test = base.extend({
-  page: async ({ page }, use) => {
+  page: async ({ page }, provide) => {
     const pending = new Set<unknown>();
     const isApi = (r: { url(): string }) => r.url().includes('/api/');
     page.on('request', (r) => { if (isApi(r)) pending.add(r); });
     page.on('requestfinished', (r) => pending.delete(r));
     page.on('requestfailed', (r) => pending.delete(r));
     inFlight.set(page, pending);
-    await use(page);
+    await provide(page);
   },
 });
 export { expect };
@@ -66,7 +66,12 @@ export async function resultCount(page: Page): Promise<number> {
 
 // izbere vrednost v filtru in počaka, da backend vrne novo število zadetkov. 
 export async function setFilter(page: Page, name: string, value: string) {
-  const counted = page.waitForResponse((r) => r.url().includes('/api/cars?') && r.request().method() === 'GET');
+  // Menjava enote moči sama ne spremeni poizvedbe (moč še ni izbrana), zato ne sproži novega štetja.
+  if (name === 'powerUnit') {
+    await page.locator(`form.glass-form select[name="${name}"]`).selectOption(value);
+    return resultCount(page);
+  }
+  const counted = page.waitForResponse((r) => r.url().includes('/api/cars/count?') && r.request().method() === 'GET');
   await page.locator(`form.glass-form select[name="${name}"]`).selectOption(value);
   await counted;
   return resultCount(page);

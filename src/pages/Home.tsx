@@ -5,6 +5,7 @@ import MotorcycleSearchForm from '../components/MotorcycleSearchForm';
 import TruckSearchForm from '../components/TruckSearchForm';
 import axios from 'axios';
 import { fetchRecommendations } from '../utils/recommendations';
+import { SERVER_ERROR_MESSAGE } from '../hooks/useResultCount';
 import type { User } from 'firebase/auth';
 
 type HomeProps = {
@@ -22,6 +23,15 @@ type Preference = {
   _vehicleType: 'car' | 'motorcycle' | 'truck';
 };
 
+// Zunaj komponente: sicer je ob vsakem izrisu nov seznam in učinek tipkanja se po nepotrebnem znova zažene.
+const EXAMPLE_PROMPTS = [
+  "Želim si električni avto, novejši od leta 2018",
+  "Želim si res star avto",
+  "Želim si motor za manj kot 3000 €",
+];
+
+type VehicleKindName = 'car' | 'motorcycle' | 'truck';
+
 export default function Home({ user }: HomeProps) {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'car' | 'motorcycle' | 'truck'>('car');
@@ -32,16 +42,10 @@ export default function Home({ user }: HomeProps) {
   const [recommendedCars, setRecommendedCars] = useState<any[]>([]);
   const [currentSlide, setCurrentSlide] = useState(0);
 
-  const examplePrompts = [
-    "Želim si električni avto, novejši od leta 2018",
-    "Želim si res star avto",
-    "Želim si motor za manj kot 3000 €",
-  ];
-
   const [currentExampleIndex, setCurrentExampleIndex] = useState(0);
   const [charIndex, setCharIndex] = useState(0);
 
-  const handleSearch = (params: any, type: 'car' | 'motorcycle' | 'truck' = 'car') => {
+  const handleSearch = (params: any, type: VehicleKindName = 'car') => {
     localStorage.setItem('searchParams', JSON.stringify(params));
     localStorage.setItem('searchType', type);
     navigate('/results');
@@ -57,18 +61,23 @@ export default function Home({ user }: HomeProps) {
         prompt: aiQuery.trim(),
       });
 
-      const results = response.data;
+      // Backend vrne { vehicleType, results }; vehicleType pove, ali so to avtomobili, motorji ali tovornjaki.
+      const data = response.data;
+      const results = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
+      const vehicleType: VehicleKindName = ['car', 'motorcycle', 'truck'].includes(data?.vehicleType) ? data.vehicleType : 'car';
 
-      if (results && results.length > 0) {
-        localStorage.setItem('aiResults', JSON.stringify(results));
-        localStorage.setItem('searchType', 'car');
-        navigate('/results');
+      if (results.length > 0) {
+        // Rezultati gredo na stran z rezultati prek stanja navigacije (ne prek localStorage, ki ima omejitev ~5 MB).
+        navigate('/results', { state: { aiResults: results, vehicleType } });
       } else {
         alert("Ni rezultatov.");
       }
     } catch (error) {
       console.error('AI search failed:', error);
-      alert("Napaka pri AI iskanju.");
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      if (status === 504) alert("AI iskanje je trajalo predolgo. Poskusite znova.");
+      else if (status === undefined) alert(`Napaka pri AI iskanju. ${SERVER_ERROR_MESSAGE}`);
+      else alert("Napaka pri AI iskanju. Poskusite znova pozneje.");
     } finally {
       setAiLoading(false);
     }
@@ -79,8 +88,9 @@ export default function Home({ user }: HomeProps) {
   };
 
   const fetchUserPreferences = async () => {
+    // Priporočila so prikazana samo prijavljenim, zato jih za neprijavljene ni treba nalagati.
     if (!user) {
-      fetchRecommendedCars();
+      setRecommendedCars([]);
       return;
     }
 
@@ -130,26 +140,23 @@ export default function Home({ user }: HomeProps) {
     return () => clearInterval(interval);
   }, [recommendedCars]);
 
+  // Učinek tipkanja v iskalni vrstici: en znak na 50 ms, nato 2 s premora in naslednji primer.
+  // (Prej je bil setTimeout klican znotraj setState, kar React v StrictMode izvede dvakrat in primer preskoči.)
   useEffect(() => {
-    const currentPrompt = examplePrompts[currentExampleIndex];
+    const currentPrompt = EXAMPLE_PROMPTS[currentExampleIndex];
+    const done = charIndex >= currentPrompt.length;
 
-    const typingInterval = setInterval(() => {
-      setCharIndex((prevCharIndex) => {
-        if (prevCharIndex < currentPrompt.length) {
-          return prevCharIndex + 1;
-        } else {
-          setTimeout(() => {
-            setCurrentExampleIndex((prevIndex) => (prevIndex + 1) % examplePrompts.length);
-            setCharIndex(0);
-          }, 2000);
-          clearInterval(typingInterval);
-          return prevCharIndex;
-        }
-      });
-    }, 50);
+    const timer = setTimeout(() => {
+      if (done) {
+        setCurrentExampleIndex((prevIndex) => (prevIndex + 1) % EXAMPLE_PROMPTS.length);
+        setCharIndex(0);
+      } else {
+        setCharIndex((prev) => prev + 1);
+      }
+    }, done ? 2000 : 50);
 
-    return () => clearInterval(typingInterval);
-  }, [currentExampleIndex, charIndex, examplePrompts]);
+    return () => clearTimeout(timer);
+  }, [currentExampleIndex, charIndex]);
 
   return (
     <div className="container-fluid px-0">
@@ -164,7 +171,7 @@ export default function Home({ user }: HomeProps) {
               <input
                 type="text"
                 className="form-control flex-grow-1 shadow-none border-0 px-4 py-3"
-                placeholder={examplePrompts[currentExampleIndex].substring(0, charIndex)}
+                placeholder={EXAMPLE_PROMPTS[currentExampleIndex].substring(0, charIndex)}
                 value={aiQuery}
                 onChange={(e) => setAiQuery(e.target.value)}
               />

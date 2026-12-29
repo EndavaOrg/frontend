@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '../util/firebaseAuth';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { createUserWithEmailAndPassword, deleteUser, type User } from 'firebase/auth';
 import { validatePhone } from '../utils/validation';
 
 const RegisterForm: React.FC = () => {
@@ -14,6 +14,9 @@ const RegisterForm: React.FC = () => {
     geslo: '',
   });
   const navigate = useNavigate();
+  // createUserWithEmailAndPassword uporabnika takoj prijavi. Med registracijo zato ne preusmerjamo na "/",
+  // sicer se registracija v bazi (backend) ne konča pred preusmeritvijo in napaka se ne prikaže.
+  const submitting = useRef(false);
 
   const [errors, setErrors] = useState({
     telefon: '',
@@ -21,7 +24,7 @@ const RegisterForm: React.FC = () => {
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged((user) => {
-      if (user) {
+      if (user && !submitting.current) {
         navigate("/");
       }
     });
@@ -51,10 +54,13 @@ const RegisterForm: React.FC = () => {
     }
 
     setIsLoading(true);
+    submitting.current = true;
+    let createdUser: User | null = null;
 
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, form.email, form.geslo);
       const user = userCredential.user;
+      createdUser = user;
       const token = await user.getIdToken();
 
       // 2. Send form data to backend
@@ -78,12 +84,16 @@ const RegisterForm: React.FC = () => {
         throw new Error(errorData.message || 'Napaka pri registraciji');
       }
 
-      const data = await res.json();
-      setMessage(`✅ Registracija uspešna! ID: ${data.id}`);
+      await res.json();
+      setMessage('✅ Registracija uspešna!');
       navigate('/preferences');
     } catch (error: any) {
+      // Račun v Firebase je nastal, v bazi pa ne: brez brisanja bi bil e-poštni naslov »zaseden«,
+      // prijava pa bi vračala »User not found«. Firebase račun zato izbrišemo, da lahko uporabnik poskusi znova.
+      if (createdUser) await deleteUser(createdUser).catch(() => undefined);
       setMessage(`❌ Napaka: ${error.message}`);
     } finally {
+      submitting.current = false;
       setIsLoading(false);
     }
   };

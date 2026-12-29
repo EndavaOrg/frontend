@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { buildSearchParams, buildSearchQuery } from '../utils/searchQuery';
+import { buildSearchParams } from '../utils/searchQuery';
+import { useResultCount, SERVER_ERROR_MESSAGE } from '../hooks/useResultCount';
 import { FaMotorcycle, FaCalendarAlt, FaTachometerAlt, FaEuroSign } from 'react-icons/fa';
-
-
 
 interface Props {
   onSearch: (params: any) => void;
@@ -19,11 +18,11 @@ export default function MotorcycleSearchForm({ onSearch }: Props) {
   const [makes, setMakes] = useState<string[]>([]);
   const [models, setModels] = useState<string[]>([]);
 
-  const [resultCount, setResultCount] = useState<number | null>(null);
-  const [countLoading, setCountLoading] = useState(false);
+  // Napaka pri nalaganju znamk ali modelov (backend ni dosegljiv): uporabnik mora to videti.
+  const [loadError, setLoadError] = useState(false);
+  const { count: resultCount, loading: countLoading, error: countError } = useResultCount('motorcycles', form);
 
   const API_BASE_URL = import.meta.env.VITE_BACKEND_API_URL;
-
 
   const powerRanges = form.powerUnit === 'HP'
     ? [[10, 30], [31, 70], [71, 100], [101, 150]]
@@ -35,8 +34,8 @@ export default function MotorcycleSearchForm({ onSearch }: Props) {
 
   useEffect(() => {
     axios.get(`${API_BASE_URL}/api/motorcycles/makes`)
-      .then(res => setMakes(Array.isArray(res.data) ? res.data : []))
-      .catch(err => console.error("Failed to fetch motorcycle makes:", err));
+      .then(res => { setMakes(Array.isArray(res.data) ? res.data : []); setLoadError(false); })
+      .catch(err => { console.error("Failed to fetch motorcycle makes:", err); setLoadError(true); });
   }, []);
 
   useEffect(() => {
@@ -46,30 +45,19 @@ export default function MotorcycleSearchForm({ onSearch }: Props) {
     }
     axios.get(`${API_BASE_URL}/api/motorcycles/models?make=${encodeURIComponent(form.make)}`)
       .then(res => setModels(Array.isArray(res.data) ? res.data : []))
-      .catch(err => console.error("Failed to fetch motorcycle models:", err));
+      .catch(err => { console.error("Failed to fetch motorcycle models:", err); setModels([]); setLoadError(true); });
   }, [form.make]);
-
-  useEffect(() => {
-    const fetchCount = async () => {
-      setCountLoading(true);
-      try {
-        const query = buildSearchQuery(form);
-        const response = await axios.get(`${API_BASE_URL}/api/motorcycles?${query}`);
-        setResultCount(Array.isArray(response.data) ? response.data.length : null);
-      } catch (err) {
-        console.error('Failed to fetch count:', err);
-        setResultCount(null);
-      } finally {
-        setCountLoading(false);
-      }
-    };
-
-    fetchCount();
-  }, [form]);
 
   const handleSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setForm(prev => ({ ...prev, [name]: value }));
+    setForm(prev => {
+      const next = { ...prev, [name]: value };
+      // Model druge znamke bi ostal izbran (skrit) in iskanje bi vrnilo 0 zadetkov.
+      if (name === 'make') next.model = '';
+      // Vrednosti moči so v izbrani enoti; ob zamenjavi enote niso več pravilne.
+      if (name === 'powerUnit') { next.powerFrom = ''; next.powerTo = ''; }
+      return next;
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -117,7 +105,7 @@ export default function MotorcycleSearchForm({ onSearch }: Props) {
           <label className="form-label">Kilometri (do)</label>
           <select name="mileageTo" className="form-select" value={form.mileageTo} onChange={handleSelectChange}>
             <option value="">Max</option>
-            {mileageRanges.map(([_, to]) => <option key={to} value={to}>{to.toLocaleString()} km</option>)}
+            {mileageRanges.map(([, to]) => <option key={to} value={to}>{to.toLocaleString()} km</option>)}
           </select>
         </div>
 
@@ -130,7 +118,7 @@ export default function MotorcycleSearchForm({ onSearch }: Props) {
             </select>
             <select name="powerTo" className="form-select" value={form.powerTo} onChange={handleSelectChange}>
               <option value="">Max</option>
-              {powerRanges.map(([_, to]) => <option key={to} value={to}>{to} {form.powerUnit}</option>)}
+              {powerRanges.map(([, to]) => <option key={to} value={to}>{to} {form.powerUnit}</option>)}
             </select>
             <select name="powerUnit" className="form-select" value={form.powerUnit} onChange={handleSelectChange}>
               <option value="kW">kW</option>
@@ -158,6 +146,9 @@ export default function MotorcycleSearchForm({ onSearch }: Props) {
         <button type="submit" className="btn btn-dark px-5 py-2">
           {countLoading ? 'Nalagam...' : resultCount !== null ? `${resultCount} rezultatov` : '🔍 Išči'}
         </button>
+        {(loadError || countError) && (
+          <div className="alert alert-warning mt-3 mb-0" role="alert">{SERVER_ERROR_MESSAGE}</div>
+        )}
       </div>
     </form>
   );

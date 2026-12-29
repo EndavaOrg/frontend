@@ -22,8 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+.env
 .env.*
 coverage/
 reports/
 playwright-report/
+playwright-report-kakovost/
 test-results/

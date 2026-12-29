@@ -42,6 +42,7 @@ const VehiclePreferencesForm: React.FC = () => {
       const res = await fetch(`${API_BASE_URL}/api/users/${user.uid}/preferences/${type}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setPreferencesList(Array.isArray(data.preferences) ? data.preferences : []);
     } catch (err) {
@@ -110,6 +111,9 @@ const VehiclePreferencesForm: React.FC = () => {
     const unsubscribe = auth.onAuthStateChanged(async (user) => {
       if (user) {
         fetchPreferences(vehicleType);
+      } else {
+        // Preference so shranjene pri uporabniku: brez prijave jih ni mogoče ne brati ne shraniti.
+        navigate('/login');
       }
     });
 
@@ -130,7 +134,12 @@ const VehiclePreferencesForm: React.FC = () => {
     const { name, value } = e.target;
     const parsedValue = parsePreferenceField(name, value);
 
-    setCurrentPref(prev => ({ ...prev, [name]: parsedValue }));
+    setCurrentPref(prev => ({
+      ...prev,
+      [name]: parsedValue,
+      // Ob menjavi znamke model prejšnje znamke ni več veljaven.
+      ...(name === 'make' ? { model: '' } : {}),
+    }));
   };
 
   const handleAddPreference = async () => {
@@ -160,7 +169,9 @@ const VehiclePreferencesForm: React.FC = () => {
 
       if (!res.ok) throw new Error('Shranjevanje ni uspelo');
 
-      setPreferencesList(prev => [...prev, cleaned]);
+      // Seznam s strežnika (tako ostane enak shranjenemu, tudi indeksi za brisanje).
+      const data = await res.json().catch(() => null);
+      setPreferencesList(prev => (Array.isArray(data?.preferences) ? data.preferences : [...prev, cleaned]));
       setCurrentPref(getEmptyPreference());
     } catch (err) {
       console.error(err);
@@ -185,7 +196,8 @@ const VehiclePreferencesForm: React.FC = () => {
 
       if (!res.ok) throw new Error('Brisanje ni uspelo');
 
-      setPreferencesList(prev => prev.filter((_, i) => i !== index));
+      const data = await res.json().catch(() => null);
+      setPreferencesList(prev => (Array.isArray(data?.preferences) ? data.preferences : prev.filter((_, i) => i !== index)));
     } catch (err) {
       console.error(err);
       alert('Napaka pri brisanju preference.');
