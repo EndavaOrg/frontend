@@ -1,9 +1,5 @@
 import { PREF_MAKE, clickAndGetAlert, pathIs, snap, expect, test } from './helpers';
 
-// TC3 – Registracija, nastavitev preferenc in priporočila (F1, F8, F9)
-// Predpogoji: uporabnik ni prijavljen, e-poštni naslov še ni uporabljen
-// (vsak zagon uporabi nov naslov z žigom časa).
-
 test('TC3 – registracija, nastavitev preferenc in priporočila', async ({ page }) => {
   const email = `e2e.${Date.now()}@example.com`;
   const phone = page.locator('#telefon');
@@ -21,7 +17,7 @@ test('TC3 – registracija, nastavitev preferenc in priporočila', async ({ page
 
     await expect(phone).toHaveClass(/is-invalid/);
     await expect(page.locator('.invalid-feedback')).toContainText('telefonsko številko');
-    await expect(page).toHaveURL(pathIs('/register')); // račun ni ustvarjen
+    await expect(page).toHaveURL(pathIs('/register')); 
     await snap(page, 'TC3-1');
   });
 
@@ -65,7 +61,6 @@ test('TC3 – registracija, nastavitev preferenc in priporočila', async ({ page
     await snap(page, 'TC3-5');
   });
 
-  // Popogoji: preferenca je shranjena in ostane tudi po ponovnem nalaganju strani
   await page.goto('/preferences');
   await expect(page.locator('.list-group-item')).toHaveText([new RegExp(`${PREF_MAKE}\\s*\\(2015\\)`)]);
 });

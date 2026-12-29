@@ -1,9 +1,5 @@
 import { clickAndGetAlert, login, readCards, searchByMake, snap, pathIs, expect, test } from './helpers';
 
-// TC2 – Upravljanje seznama spremljanja (F2, F7)
-// Predpogoji: obstaja testni uporabnik (E2E_USER_EMAIL / E2E_USER_PASSWORD), seznam spremljanja je prazen
-// (vsak test teče v novem, praznem brskalniškem profilu, zato je seznam vedno prazen).
-
 const EMAIL = process.env.E2E_USER_EMAIL;
 const PASSWORD = process.env.E2E_USER_PASSWORD;
 

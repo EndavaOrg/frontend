@@ -1,8 +1,5 @@
 import { CAR_MAKE, pathIs, readCards, resultCount, searchButton, setFilter, snap, waitForResults, expect, test } from './helpers';
 
-// TC1 – Iskanje avtomobila s filtri in razvrščanje rezultatov (F4, F6)
-// Predpogoji: aplikacija in backend delujeta, uporabnik ni prijavljen.
-
 test('TC1 – iskanje avtomobila s filtri in razvrščanje rezultatov', async ({ page }) => {
   let count = 0;
 
@@ -51,8 +48,8 @@ test('TC1 – iskanje avtomobila s filtri in razvrščanje rezultatov', async ({
     const cards = await readCards(page);
     expect(cards.length).toBeGreaterThan(0);
     for (const card of cards) {
-      expect(card.kw, card.title).toBeGreaterThanOrEqual(101); // 137 / 1,36 ≈ 101
-      expect(card.kw, card.title).toBeLessThanOrEqual(150); //   204 / 1,36 = 150
+      expect(card.kw, card.title).toBeGreaterThanOrEqual(101); 
+      expect(card.kw, card.title).toBeLessThanOrEqual(150); 
     }
     await snap(page, 'TC1-3');
   });
@@ -85,6 +82,6 @@ test('TC1 – iskanje avtomobila s filtri in razvrščanje rezultatov', async ({
     await snap(page, 'TC1-5');
   });
 
-  // Popogoji: uporabnik ostane neprijavljen
+  // Popogoj: uporabnik ostane neprijavljen
   await expect(page.getByRole('link', { name: 'Prijava' })).toBeVisible();
 });

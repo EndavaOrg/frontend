@@ -2,7 +2,7 @@ import { expect, test as base, type Locator, type Page } from '@playwright/test'
 
 const inFlight = new WeakMap<Page, Set<unknown>>();
 
-/** Playwright `test`, ki od odprtja strani sledi odprtim zahtevam na backend API. */
+// test sledi odprtim zahtevam na backend API. 
 export const test = base.extend({
   page: async ({ page }, use) => {
     const pending = new Set<unknown>();
@@ -21,10 +21,9 @@ export const PREF_MAKE = process.env.E2E_PREF_MAKE || 'Audi';
 
 export type Card = { title: string; year: number | null; price: number | null; kw: number | null; fuelLines: number };
 
-/** Pot trenutnega URL-ja, npr. "/results". */
 export const pathIs = (path: string) => (url: URL) => url.pathname === path;
 
-/** Klikne element in vrne besedilo opozorila (alert), ki se ob tem prikaže. */
+// klikne element in vrne besedilo opozorila (alert), ki se ob tem prikaže. 
 export async function clickAndGetAlert(page: Page, target: Locator): Promise<string> {
   const message = new Promise<string>((resolve) => {
     page.once('dialog', async (dialog) => {
@@ -37,12 +36,12 @@ export async function clickAndGetAlert(page: Page, target: Locator): Promise<str
   return message;
 }
 
-/** Posnetek zaslona, priložen v poročilo HTML (kot posnetki pri ročnem testiranju). */
+// posnetek zaslona, priložen v poročilo HTML (kot posnetki pri ročnem testiranju). 
 export async function snap(page: Page, name: string) {
   await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
 }
 
-/** Počaka, da na backend API ni nobene odprte zahteve vsaj 300 ms (npr. dvojne zahteve v StrictMode). */
+// počaka, da na backend API ni nobene odprte zahteve vsaj 300 ms (npr. dvojne zahteve v StrictMode). 
 export async function waitForApiIdle(page: Page) {
   const pending = inFlight.get(page)!;
   await expect
@@ -54,10 +53,10 @@ export async function waitForApiIdle(page: Page) {
     .toBe(true);
 }
 
-/** Gumb iskalnega obrazca, ki prikazuje "N rezultatov". */
+// gumb iskalnega obrazca, ki prikazuje "N rezultatov". 
 export const searchButton = (page: Page) => page.locator('form.glass-form button[type="submit"]');
 
-/** Prebere število zadetkov z gumba, ko se števec posodobi. */
+// prebere število zadetkov z gumba, ko se števec posodobi. 
 export async function resultCount(page: Page): Promise<number> {
   const button = searchButton(page);
   await waitForApiIdle(page);
@@ -65,7 +64,7 @@ export async function resultCount(page: Page): Promise<number> {
   return Number((await button.textContent())!.match(/\d+/)![0]);
 }
 
-/** Izbere vrednost v filtru in počaka, da backend vrne novo število zadetkov. */
+// izbere vrednost v filtru in počaka, da backend vrne novo število zadetkov. 
 export async function setFilter(page: Page, name: string, value: string) {
   const counted = page.waitForResponse((r) => r.url().includes('/api/cars?') && r.request().method() === 'GET');
   await page.locator(`form.glass-form select[name="${name}"]`).selectOption(value);
@@ -73,14 +72,14 @@ export async function setFilter(page: Page, name: string, value: string) {
   return resultCount(page);
 }
 
-/** Počaka, da se stran z rezultati naloži. */
+// počaka, da se stran z rezultati naloži. 
 export async function waitForResults(page: Page) {
   await expect(page).toHaveURL(pathIs('/results'));
   await expect(page.getByRole('heading', { name: 'Rezultati iskanja' })).toBeVisible();
   await expect(page.getByText('Nalagam...')).toHaveCount(0);
 }
 
-/** Prebere podatke s kartic oglasov na trenutni strani. */
+// prebere podatke s kartic oglasov na trenutni strani. 
 export function readCards(page: Page): Promise<Card[]> {
   return page.locator('.card').evaluateAll((cards) =>
     cards.map((card) => {
@@ -104,7 +103,7 @@ export function readCards(page: Page): Promise<Card[]> {
   );
 }
 
-/** Na začetni strani izbere znamko in odpre rezultate iskanja. */
+// na začetni strani izbere znamko in odpre rezultate iskanja. 
 export async function searchByMake(page: Page, make = CAR_MAKE) {
   await page.goto('/');
   await resultCount(page);
@@ -113,7 +112,7 @@ export async function searchByMake(page: Page, make = CAR_MAKE) {
   await waitForResults(page);
 }
 
-/** Prijava z e-pošto in geslom prek obrazca /login. */
+// prijava z e-pošto in geslom prek obrazca /login. 
 export async function login(page: Page, email: string, password: string) {
   await page.getByRole('link', { name: 'Prijava' }).click();
   await page.locator('#email').fill(email);
