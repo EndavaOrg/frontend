@@ -16,6 +16,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          # SonarQube potrebuje celotno zgodovino (nova koda, avtorji vrstic)
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -41,6 +44,14 @@ jobs:
                 ...["statements","branches","functions","lines"].map(row)].join("\n"));
             ' >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # Statična analiza kode (SonarQube Cloud) ob vsakem pushu in pull requestu.
+      # Uporabi pokritost iz koraka "Run unit tests" (coverage/lcov.info).
+      - name: SonarQube Cloud scan
+        if: always()
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
       - name: Upload test coverage
         if: always()
